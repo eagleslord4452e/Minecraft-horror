@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>Blockfall Horror</title>
+<style>
+body { margin:0; overflow:hidden; background:black; font-family:monospace; color:white; }
+#ui { position:absolute; top:10px; left:10px; z-index:10;}
+#pause { position:absolute; top:50%; left:50%; transform:translate(-50%,-50%);
+background:rgba(0,0,0,0.9); padding:40px; display:none; text-align:center;}
+#objective { font-size:18px; margin-bottom:10px;}
+canvas { display:block; }
+</style>
+</head>
+<body>
+
+<div id="ui">
+<div id="objective"></div>
+<div id="timer"></div>
+<div>WOOD: <span id="wood">0</span></div>
+<div>SANITY: <span id="sanity">100</span></div>
+</div>
+
+<div id="pause">
+<h1>PAUSED</h1>
+<p>Press ESC to continue</p>
+</div>
+
+<canvas id="game"></canvas>
+
+<script>
+const canvas=document.getElementById("game");
+const ctx=canvas.getContext("2d");
+canvas.width=window.innerWidth;
+canvas.height=window.innerHeight;
+
+let player={x:100,y:100};
+let keys={};
+let gameTime=0;
+let phase=1;
+let paused=false;
+let corruption=0;
+let wood=0;
+let shadowOffset=0;
+
+// Load save
+let saveData=JSON.parse(localStorage.getItem("blockfallSave"));
+if(saveData){
+    gameTime=saveData.gameTime||0;
+    phase=saveData.phase||1;
+    wood=saveData.wood||0;
+}
+
+document.addEventListener("keydown",e=>{
+    if(e.key==="Escape"){
+        paused=!paused;
+        document.getElementById("pause").style.display = paused?"block":"none";
+    }
+    keys[e.key]=true;
+});
+document.addEventListener("keyup",e=>keys[e.key]=false);
+
+function saveGame(){
+    localStorage.setItem("blockfallSave",JSON.stringify({
+        gameTime,phase,wood
+    }));
+}
+setInterval(saveGame,5000);
+
+// Simple trees to collect wood
+let trees=[];
+for(let i=0;i<30;i++){
+    trees.push({x:Math.random()*canvas.width, y:Math.random()*canvas.height, collected:false});
+}
+
+canvas.addEventListener("mousedown",()=>{
+    trees.forEach(t=>{
+        if(!t.collected){
+            let dx=player.x-t.x;
+            let dy=player.y-t.y;
+            if(Math.sqrt(dx*dx+dy*dy)<50){
+                t.collected=true;
+                wood++;
+            }
+        }
+    });
+});
+
+function updateObjectives(){
+    let obj="";
+    if(phase===1)obj="Collect 5 wood";
+    else if(phase===2)obj="Build a crafting table (survive)";
+    else if(phase===3)obj="Something feels wrong...";
+    else obj="Turn around...";
+    document.getElementById("objective").innerText="Objective: "+obj;
+}
+
+function update(){
+    if(paused) return;
+
+    gameTime+=0.016;
+
+    if(gameTime>300) phase=2;
+    if(gameTime>600) phase=3;
+    if(gameTime>900) phase=4;
+
+    // Movement
+    let speed=2;
+    if(keys["w"]) player.y-=speed;
+    if(keys["s"]) player.y+=speed;
+    if(keys["a"]) player.x-=speed;
+    if(keys["d"]) player.x+=speed;
+
+    // Horror escalation
+    if(phase>=3){
+        corruption+=0.05;
+        shadowOffset=Math.sin(gameTime*2)*10;
+    }
+
+    updateObjectives();
+
+    document.getElementById("timer").innerText="Time: "+Math.floor(gameTime);
+    document.getElementById("wood").innerText=wood;
+    let sanity=Math.max(0,100-corruption*2);
+    document.getElementById("sanity").innerText=Math.floor(sanity);
+}
+
+function draw(){
+    // Background
+    ctx.fillStyle=phase>=3 ? `rgb(${corruption},0,0)`:"green";
+    ctx.fillRect(0,0,canvas.width,canvas.height);
+
+    // Trees
+    ctx.fillStyle="brown";
+    trees.forEach(t=>{
+        if(!t.collected) ctx.fillRect(t.x-5,t.y-20,10,20);
+    });
+
+    // Player
+    ctx.fillStyle="blue";
+    ctx.fillRect(player.x-10,player.y-10,20,20);
+
+    // Shadow if corrupted
+    if(phase>=3){
+        ctx.fillStyle="rgba(0,0,0,0.5)";
+        ctx.fillRect(player.x-10+shadowOffset,player.y+20,20,5);
+    }
+
+    // Random silhouette
+    if(phase>=2 && Math.random()<0.005){
+        ctx.fillStyle="white";
+        ctx.fillRect(player.x+Math.random()*200-100,player.y+Math.random()*200-100,15,30);
+    }
+}
+
+function loop(){
+    update();
+    draw();
+    requestAnimationFrame(loop);
+}
+
+loop();
+</script>
+
+</body>
+</html>
